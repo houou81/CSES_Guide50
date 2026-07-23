@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { headers } from "next/headers";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 
@@ -13,36 +12,34 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
-export async function generateMetadata(): Promise<Metadata> {
-  const requestHeaders = await headers();
-  const host = requestHeaders.get("x-forwarded-host") ?? requestHeaders.get("host") ?? "localhost:3000";
-  const protocol = requestHeaders.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
-  const metadataBase = new URL(`${protocol}://${host}`);
-  const title = "CSES 算法课刷题路线";
-  const description = "50 道精选 CSES 题目，按课程章节与优先级整理，附中文题解和本地刷题进度。";
+const siteUrl = (
+  process.env.NEXT_PUBLIC_SITE_URL ??
+  "https://cses-algorithm-course-roadmap.hououshuai609009.chatgpt.site"
+).replace(/\/$/, "");
+const title = "CSES 算法课刷题路线";
+const description = "50 道精选 CSES 题目，按课程章节与优先级整理，附中文题解和本地刷题进度。";
 
-  return {
-    metadataBase,
+export const metadata: Metadata = {
+  metadataBase: new URL(siteUrl),
+  title,
+  description,
+  icons: {
+    icon: `${siteUrl}/favicon.svg`,
+    shortcut: `${siteUrl}/favicon.svg`,
+  },
+  openGraph: {
     title,
     description,
-    icons: {
-      icon: "/favicon.svg",
-      shortcut: "/favicon.svg",
-    },
-    openGraph: {
-      title,
-      description,
-      type: "website",
-      images: [{ url: new URL("/og.png", metadataBase).toString(), width: 1200, height: 630 }],
-    },
-    twitter: {
-      card: "summary_large_image",
-      title,
-      description,
-      images: [new URL("/og.png", metadataBase).toString()],
-    },
-  };
-}
+    type: "website",
+    images: [{ url: `${siteUrl}/og.png`, width: 1200, height: 630 }],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title,
+    description,
+    images: [`${siteUrl}/og.png`],
+  },
+};
 
 export default function RootLayout({
   children,

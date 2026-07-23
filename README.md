@@ -25,4 +25,18 @@ pnpm run build
 node --test tests/rendered-html.test.mjs
 ```
 
+## GitHub Pages
+
+项目保留 `vinext` 的 Worker 构建，同时提供独立的静态导出命令：
+
+```bash
+pnpm run build:pages
+```
+
+静态文件会生成到 `out/`。推送到 `main` 后，GitHub Actions 会自动构建并发布到：
+
+```text
+https://houou81.github.io/CSES_Guide50/
+```
+
 题意采用原创中文摘要，完整题目、样例和提交结果以 CSES 官方页面为准。
