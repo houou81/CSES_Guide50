@@ -136,6 +136,7 @@ export default function Home() {
   };
 
   const classicDone = problems.filter(p => completed.has(p.id)).length;
+  const classicPercent = Math.round((classicDone / problems.length) * 100);
   function openTask(problem: Problem, prompt = false) {
     setPromptOnly(prompt);
     setCopied(false);
@@ -168,30 +169,25 @@ export default function Home() {
 
       <section className="hero">
         <div className="hero-copy">
-          <p className="eyebrow">算法课配套刷题工具</p>
+          <p className="eyebrow">经典题库 · {categories.length} 个合集 · {chapters.length} 个章节</p>
           <h1>50 道题，把算法范式练成判断力</h1>
           <p className="hero-lede">
-            按课程优先级整理 CSES。每题都有原创中文摘要、证明路线、复杂度、易错点和实现骨架。
+            按优先级、合集或章节选题。每题附中文题解、复杂度分析和 C++17 实现骨架。
           </p>
-          <a className="hero-cta" href="#problem-list">开始筛选题目</a>
         </div>
-        <div className="hero-stats" aria-label="题单摘要">
-          <div className="stat-feature">
-            <span className="stat-number">{classicDone} / {problems.length}</span>
-            <span className="stat-label">已完成题目</span>
+        <section className="classic-progress" aria-label="经典题库进度">
+          <div className="progress-line" aria-live="polite" aria-atomic="true">
+            <span>已完成 <strong>{classicDone}</strong> / {problems.length} 题</span>
+            <b>{classicPercent}%</b>
           </div>
-          <div>
-            <span className="stat-number">{categories.length}</span>
-            <span className="stat-label">CSES 合集</span>
+          <progress value={classicDone} max={problems.length} aria-label="经典题库完成率">
+            {classicPercent}%
+          </progress>
+          <div className="progress-line">
+            <span>{storageError ? "本地存储不可用" : "进度自动保存在本机"}</span>
+            <a href="#problem-list">筛选题目</a>
           </div>
-          <div>
-            <span className="stat-number">{chapters.length}</span>
-            <span className="stat-label">课程章节</span>
-          </div>
-          <div className="storage-note">
-            勾选结果保存在当前浏览器中，关闭页面后仍会保留。
-          </div>
-        </div>
+        </section>
       </section>
 
       <section className="workspace" id="problem-list">
