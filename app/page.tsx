@@ -3,8 +3,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { categoryAdvice, problems, type Problem, type Priority } from "./problems";
 import { CourseBank } from "./course-bank";
+import { progressKey, readProgress, watchProgress, withCompletion } from "./course-storage";
 
-const STORAGE_KEY = "cses-course-roadmap-completed-v1";
 const priorityOrder: Record<Priority, number> = { S: 0, A: 1, B: 2 };
 const priorityLabels: Record<Priority, string> = {
   S: "S 必刷",
@@ -51,16 +51,7 @@ export default function Home() {
     return () => window.removeEventListener("hashchange", syncBank);
   }, []);
 
-  useEffect(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "[]");
-      if (Array.isArray(saved)) {
-        setCompleted(new Set(saved.filter((id) => Number.isInteger(id))));
-      }
-    } catch {
-      setStorageError(true);
-    }
-  }, []);
+  useEffect(() => watchProgress(window, setCompleted, () => setStorageError(true)), []);
 
   useEffect(() => {
     if (!selected) return;
@@ -124,13 +115,15 @@ export default function Home() {
   };
 
   const toggleCompleted = (id: number) => {
-    const next = new Set(completed);
-    if (next.has(id)) next.delete(id);
-    else next.add(id);
-    setCompleted(next);
+    const done = !completed.has(id);
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify([...next]));
+      const latest = storageError ? completed : readProgress(localStorage);
+      const next = withCompletion(latest, id, done);
+      localStorage.setItem(progressKey, JSON.stringify([...next]));
+      setCompleted(next);
+      setStorageError(false);
     } catch {
+      setCompleted(withCompletion(completed, id, done));
       setStorageError(true);
     }
   };

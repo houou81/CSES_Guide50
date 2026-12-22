@@ -1092,6 +1092,8 @@ pre {
 }
 
 .bank-tools { margin-bottom: 24px; }
+.bank-tools .delete-plan { color: var(--warning); margin-inline-start: auto; }
+.bank-tools .delete-plan:hover { border-color: var(--warning); background: color-mix(in srgb, var(--warning) 8%, transparent); }
 .builder-line { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .builder-line button, .file-action, .generator button, .generator input:not([type=file]), .generator textarea {
   border: 1px solid var(--line-strong);

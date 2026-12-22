@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { customKey, deleteCustomPlan } from "./course-storage";
 import { inWeek, recommended, restorePlan, units as original } from "./course";
 import { Generator } from "./generator";
 import { validatePlan, type Syllabus } from "./syllabus";
@@ -6,7 +7,6 @@ import { exercises } from "./exercises";
 import { problems, type Problem } from "./problems";
 
 const planKey = "cses-course-plan-v1";
-const customKey = "cses-syllabus-v1";
 const catalog = new Map([...problems, ...exercises].map(p => [p.id, p]));
 const labels = { S: "S 必刷", A: "A 重点", B: "B 热身" };
 const courseAdvice: Record<number, string> = {
@@ -96,12 +96,40 @@ export function CourseBank({ completed, onToggle, onOpen }: Props) {
     save(plan.map((row, i) => i === index ? ids : row));
   }
 
-  function clear() {
+  const clear = useCallback(() => {
     setWeek(0);
     setChapter(-1);
     setStatus("");
     setPriority("");
     setQuery("");
+  }, []);
+
+  const returnToOriginal = useCallback(() => {
+    setCustom(undefined);
+    setActive(false);
+    setEditing(false);
+    clear();
+  }, [clear]);
+
+  useEffect(() => {
+    function onStorage(event: StorageEvent) {
+      if ((event.key === customKey || event.key === null) && event.newValue === null) {
+        returnToOriginal();
+      }
+    }
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, [returnToOriginal]);
+
+  function removeCurrent() {
+    if (!current) return;
+    try {
+      if (!deleteCustomPlan(window, current.title)) return;
+      returnToOriginal();
+      setError(false);
+    } catch {
+      setError(true);
+    }
   }
 
   const ids = plan.flat();
@@ -130,7 +158,7 @@ export function CourseBank({ completed, onToggle, onOpen }: Props) {
         <div>
           <p className="eyebrow">个性化题库 · {units.length} 章{weeks > 0 && " / " + weeks + " 周"}{hours > 0 && " / " + hours + " 学时"}</p>
           <h1>{title}</h1>
-          <p>{ojCount} 道 CSES 编程题，{ids.length - ojCount} 项课程练习。题单和进度保存在当前浏览器，CSES 进度与经典题库共用。</p>
+          <p>{ojCount} 道 CSES 编程题，{ids.length - ojCount} 项课程练习。题单保存在本机，同一站点的经典题库和个性化题库按题号同步勾选与取消。</p>
         </div>
         <div className="course-progress">
           <div aria-live="polite"><strong>{done} / {ids.length}</strong> 已完成</div>
@@ -150,6 +178,9 @@ export function CourseBank({ completed, onToggle, onOpen }: Props) {
         {!building && <button className="course-primary" type="button"
           onClick={() => {setEditing(false);setBuilding(true);}}>从大纲生成 / 导入 JSON</button>}
         <button type="button" onClick={download}>导出当前题单 JSON</button>
+        {current && !building && <button type="button" className="delete-plan" onClick={removeCurrent}>
+          删除我的题单
+        </button>}
       </div>
       {error && <p role="alert">无法读写本地题单，请导出 JSON 备份并检查浏览器存储权限。</p>}
       {building ? <Generator catalog={catalog} onClose={() => setBuilding(false)}
