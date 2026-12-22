@@ -1,9 +1,12 @@
 import { useEffect, useState } from "react";
-import { hours, inWeek, recommended, restorePlan, units } from "./course";
+import { inWeek, recommended, restorePlan, units as original } from "./course";
+import { Generator } from "./generator";
+import { validatePlan, type Syllabus } from "./syllabus";
 import { exercises } from "./exercises";
 import { problems, type Problem } from "./problems";
 
 const planKey = "cses-course-plan-v1";
+const customKey = "cses-syllabus-v1";
 const catalog = new Map([...problems, ...exercises].map(p => [p.id, p]));
 const labels = { S: "S 必刷", A: "A 重点", B: "B 热身" };
 const courseAdvice: Record<number, string> = {
@@ -21,7 +24,16 @@ type Props = {
 };
 
 export function CourseBank({ completed, onToggle, onOpen }: Props) {
-  const [plan, setPlan] = useState(recommended);
+  const [baseline, setBaseline] = useState(recommended);
+  const [custom, setCustom] = useState<Syllabus>();
+  const [active, setActive] = useState(false);
+  const [building, setBuilding] = useState(false);
+  const current = active ? custom : undefined;
+  const units = current?.chapters ?? original;
+  const plan = current ? units.map(u => u.ids) : baseline;
+  const title = current?.title ?? "算法设计与分析";
+  const weeks = Math.max(...units.map(u => u.weeks[1]));
+  const hours = units.reduce((sum,u) => sum + u.hours, 0);
   const [editing, setEditing] = useState(false);
   const [week, setWeek] = useState(0);
   const [chapter, setChapter] = useState(-1);
@@ -32,14 +44,46 @@ export function CourseBank({ completed, onToggle, onOpen }: Props) {
 
   useEffect(() => {
     try {
-      setPlan(restorePlan(JSON.parse(localStorage.getItem(planKey) ?? "null"), catalog));
+      setBaseline(restorePlan(JSON.parse(localStorage.getItem(planKey) ?? "null"), catalog));
+      const raw = localStorage.getItem(customKey);
+      if (raw) {
+        const saved = JSON.parse(raw);
+        setCustom(validatePlan(saved.plan, catalog));
+        setActive(saved.active === true);
+      }
     } catch {
       setError(true);
     }
   }, []);
 
+  function selectCustom(value: Syllabus, enabled: boolean) {
+    setCustom(value);
+    setActive(enabled);
+    try {
+      localStorage.setItem(customKey, JSON.stringify({plan:value, active:enabled}));
+      setError(false);
+    } catch { setError(true); }
+  }
+
+  function snapshot(): Syllabus {
+    return {version:1, title, chapters:units.map((u,i) => ({...u,ids:plan[i]}))};
+  }
+
+  function download() {
+    const file = new Blob([JSON.stringify(snapshot(),null,2)], {type:"application/json"});
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(file);
+    link.download = "cses-course.json";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  }
+
   function save(next: number[][]) {
-    setPlan(next);
+    if (current) {
+      selectCustom({...current,chapters:units.map((u,i) => ({...u,ids:next[i]}))}, true);
+      return;
+    }
+    setBaseline(next);
     try {
       localStorage.setItem(planKey, JSON.stringify(next));
       setError(false);
@@ -76,27 +120,46 @@ export function CourseBank({ completed, onToggle, onOpen }: Props) {
     );
     return { unit, index, label, tasks };
   }).filter(({ unit, index, tasks }) =>
-    (chapter === -1 || index === chapter) && inWeek(unit, week) && (editing || tasks.length > 0)
+    (chapter === -1 || index === chapter) && inWeek(unit, week) &&
+    (editing || tasks.length > 0 || (current && !plan[index].length && !needle && !priority && !status))
   );
 
   return (
     <section className="course">
       <div className="course-head">
         <div>
-          <p className="eyebrow">个性化题库 · 12 周 / {units.length} 章 / {hours} 学时</p>
-          <h1>算法设计与分析</h1>
+          <p className="eyebrow">个性化题库 · {units.length} 章{weeks > 0 && " / " + weeks + " 周"}{hours > 0 && " / " + hours + " 学时"}</p>
+          <h1>{title}</h1>
           <p>{ojCount} 道 CSES 编程题，{ids.length - ojCount} 项课程练习。题单和进度保存在当前浏览器，CSES 进度与经典题库共用。</p>
         </div>
         <div className="course-progress">
           <div aria-live="polite"><strong>{done} / {ids.length}</strong> 已完成</div>
           <progress value={done} max={ids.length || 1} aria-label="课程总进度" />
-          <button className="course-primary" type="button" aria-pressed={editing}
+          <button className="course-primary" type="button" aria-pressed={editing} disabled={building}
             onClick={() => { clear(); setEditing(!editing); }}>
             {editing ? "完成编辑" : "编辑题单"}
           </button>
         </div>
       </div>
-      {error && <p role="alert">无法读写本地题单，请检查浏览器存储权限。</p>}
+      <div className="builder-line bank-tools">
+        {custom && !building && <select aria-label="当前题单" value={active ? "custom" : "default"}
+          onChange={e => { clear(); setEditing(false); selectCustom(custom,e.target.value === "custom"); }}>
+          <option value="default">原课程 · 算法设计与分析</option>
+          <option value="custom">我的题单 · {custom.title}</option>
+        </select>}
+        {!building && <button className="course-primary" type="button"
+          onClick={() => {setEditing(false);setBuilding(true);}}>从大纲生成 / 导入 JSON</button>}
+        <button type="button" onClick={download}>导出当前题单 JSON</button>
+      </div>
+      {error && <p role="alert">无法读写本地题单，请导出 JSON 备份并检查浏览器存储权限。</p>}
+      {building ? <Generator catalog={catalog} onClose={() => setBuilding(false)}
+        onApply={value => {
+          if (custom && !window.confirm("替换之前保存的「我的题单」？如需保留，请先导出。")) return;
+          selectCustom(value,true);
+          clear();
+          setBuilding(false);
+          window.scrollTo(0,0);
+        }} /> :
       <div className="course-body">
         <nav className="syllabus" aria-label="课程章节">
           <button type="button" aria-pressed={chapter < 0} onClick={clear}>全部章节 <span>{done}/{ids.length}</span></button>
@@ -110,20 +173,20 @@ export function CourseBank({ completed, onToggle, onOpen }: Props) {
         </nav>
         <div className="course-list">
           {editing ? <div className="course-edit">
-            <p>每章可从经典题库加题，或放回已移除的课程练习。改动自动保存，移除题目不会清除进度。</p>
-            <button type="button" onClick={() => {
+            <p>可按章添加或移除题目。改动自动保存，移除题目不会清除进度。</p>
+            {!current && <button type="button" onClick={() => {
               if (window.confirm("恢复全部章节的推荐题目？已刷记录会保留。")) {
                 save(recommended);
                 clear();
               }
-            }}>恢复推荐题单</button>
+            }}>恢复推荐题单</button>}
           </div> : <div className="course-filters">
             <input type="search" value={query} onChange={e => setQuery(e.target.value)}
               placeholder="搜索题名、题号或主题" aria-label="搜索课程题目" />
-            <select value={week} aria-label="教学周" onChange={e => { setWeek(Number(e.target.value)); setChapter(-1); }}>
+            {weeks > 0 && <select value={week} aria-label="教学周" onChange={e => { setWeek(Number(e.target.value)); setChapter(-1); }}>
               <option value="0">全部周次</option>
-              {Array.from({ length: 12 }, (_, i) => <option key={i} value={i+1}>第 {i+1} 周</option>)}
-            </select>
+              {Array.from({ length: weeks }, (_, i) => <option key={i} value={i+1}>第 {i+1} 周</option>)}
+            </select>}
             <select value={priority} aria-label="优先级" onChange={e => setPriority(e.target.value)}>
               <option value="">全部优先级</option>
               {Object.entries(labels).map(([key, title]) => <option key={key} value={key}>{title}</option>)}
@@ -143,8 +206,9 @@ export function CourseBank({ completed, onToggle, onOpen }: Props) {
             <section className="unit" key={label}>
               <div className="unit-head">
                 <h2>{label}</h2>
-                <span>第 {weekRange(unit.weeks)} 周 · {unit.hours} 学时{unit.mode && " · " + unit.mode}</span>
-                <p>{unit.goal}</p>
+                <span>{[unit.weeks[0] && "第 " + weekRange(unit.weeks) + " 周", unit.hours && unit.hours + " 学时",unit.mode].filter(Boolean).join(" · ")}</span>
+                {unit.goal && <p>{unit.goal}</p>}
+                {!tasks.length && <p>本章待补题，可在「编辑题单」中添加。</p>}
               </div>
               {tasks.map(p => {
                 const checked = completed.has(p.id);
@@ -176,14 +240,14 @@ export function CourseBank({ completed, onToggle, onOpen }: Props) {
                   if (e.target.value) replace(index, [...plan[index], Number(e.target.value)]);
                 }}>
                   <option value="" disabled>选择题目加入本章</option>
-                  {[...catalog.values()].filter(p => !ids.includes(p.id) && (p.id > 0 || unit.ids.includes(p.id)))
+                  {[...catalog.values()].filter(p => !ids.includes(p.id) && (current || p.id > 0 || unit.ids.includes(p.id)))
                     .map(p => <option key={p.id} value={p.id}>{p.id > 0 ? p.id : p.category} · {p.title}</option>)}
                 </select>
               </div>}
             </section>
           ))}
         </div>
-      </div>
+      </div>}
     </section>
   );
 }
