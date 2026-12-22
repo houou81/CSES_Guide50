@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { categoryAdvice, problems, type Problem, type Priority } from "./problems";
+import { CourseBank } from "./course-bank";
 
 const STORAGE_KEY = "cses-course-roadmap-completed-v1";
 const priorityOrder: Record<Priority, number> = { S: 0, A: 1, B: 2 };
@@ -26,7 +27,9 @@ function ojUrl(id: number) {
 
 export default function Home() {
   const [completed, setCompleted] = useState<Set<number>>(new Set());
-  const [storageReady, setStorageReady] = useState(false);
+  const [course, setCourse] = useState(false);
+  const [storageError, setStorageError] = useState(false);
+  const [promptOnly, setPromptOnly] = useState(false);
   const [selected, setSelected] = useState<Problem | null>(null);
   const [priority, setPriority] = useState("全部优先级");
   const [category, setCategory] = useState("全部合集");
@@ -36,32 +39,34 @@ export default function Home() {
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
+    const syncBank = () => {
+      setCourse(window.location.hash === "#course");
+      setSelected(null);
+      if (["#course", "#top"].includes(window.location.hash)) {
+        window.scrollTo({ top: 0, behavior: "instant" });
+      }
+    };
+    syncBank();
+    window.addEventListener("hashchange", syncBank);
+    return () => window.removeEventListener("hashchange", syncBank);
+  }, []);
+
+  useEffect(() => {
     try {
       const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "[]");
       if (Array.isArray(saved)) {
         setCompleted(new Set(saved.filter((id) => Number.isInteger(id))));
       }
     } catch {
-      localStorage.removeItem(STORAGE_KEY);
+      setStorageError(true);
     }
-    setStorageReady(true);
   }, []);
 
   useEffect(() => {
-    if (!storageReady) return;
-    localStorage.setItem(STORAGE_KEY, JSON.stringify([...completed]));
-  }, [completed, storageReady]);
-
-  useEffect(() => {
     if (!selected) return;
-    const close = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setSelected(null);
-    };
     document.body.classList.add("modal-open");
-    window.addEventListener("keydown", close);
     return () => {
       document.body.classList.remove("modal-open");
-      window.removeEventListener("keydown", close);
     };
   }, [selected]);
 
@@ -119,13 +124,23 @@ export default function Home() {
   };
 
   const toggleCompleted = (id: number) => {
-    setCompleted((current) => {
-      const next = new Set(current);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
+    const next = new Set(completed);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    setCompleted(next);
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify([...next]));
+    } catch {
+      setStorageError(true);
+    }
   };
+
+  const classicDone = problems.filter(p => completed.has(p.id)).length;
+  function openTask(problem: Problem, prompt = false) {
+    setPromptOnly(prompt);
+    setCopied(false);
+    setSelected(problem);
+  }
 
   const copyCode = async () => {
     if (!selected) return;
@@ -135,18 +150,23 @@ export default function Home() {
   };
 
   return (
-    <main>
+    <main id={course ? "course" : "top"}>
       <header className="site-header">
-        <a className="wordmark" href="#top" aria-label="返回页面顶部">
+        <a className="wordmark" href={course ? "#course" : "#top"} aria-label="返回页面顶部">
           <span className="wordmark-mark">C</span>
           <span>CSES 课程路线</span>
         </a>
-        <div className="header-progress" aria-live="polite">
-          <span>{storageReady ? completed.size : 0}</span> / {problems.length} 已刷
-        </div>
+        <nav className="bank-nav" aria-label="切换题库">
+          <a href="#top" aria-current={!course ? "page" : undefined}>经典题库</a>
+          <a href="#course" aria-current={course ? "page" : undefined}>个性化题库</a>
+        </nav>
       </header>
+      {storageError && <p role="alert">浏览器存储不可用，刷题记录可能无法保存。</p>}
+      {course ? (
+        <CourseBank completed={completed} onToggle={toggleCompleted} onOpen={openTask} />
+      ) : <>
 
-      <section className="hero" id="top">
+      <section className="hero">
         <div className="hero-copy">
           <p className="eyebrow">算法课配套刷题工具</p>
           <h1>50 道题，把算法范式练成判断力</h1>
@@ -157,7 +177,7 @@ export default function Home() {
         </div>
         <div className="hero-stats" aria-label="题单摘要">
           <div className="stat-feature">
-            <span className="stat-number">{storageReady ? completed.size : 0}</span>
+            <span className="stat-number">{classicDone} / {problems.length}</span>
             <span className="stat-label">已完成题目</span>
           </div>
           <div>
@@ -244,7 +264,7 @@ export default function Home() {
                     problem={problem}
                     done={completed.has(problem.id)}
                     onToggle={() => toggleCompleted(problem.id)}
-                    onSolution={() => setSelected(problem)}
+                    onSolution={() => openTask(problem)}
                   />
                 ))}
               </div>
@@ -253,21 +273,26 @@ export default function Home() {
         </div>
       </section>
 
+      </>}
       <footer>
         <p>题单服务于算法课程复习。建议先写证明，再看题解。</p>
         <a href="https://cses.fi/problemset/list/" target="_blank" rel="noreferrer">
-          查看 CSES 完整题库 ↗
+          查看 CSES 完整题库
         </a>
       </footer>
 
       {selected && (
-        <div className="modal-backdrop" role="presentation" onMouseDown={() => setSelected(null)}>
-          <section
+          <dialog
+            ref={dialog => { if (dialog && !dialog.open) dialog.showModal(); }}
             className="solution-modal"
             role="dialog"
             aria-modal="true"
             aria-labelledby="solution-title"
-            onMouseDown={(event) => event.stopPropagation()}
+            onCancel={() => setSelected(null)}
+            onMouseDown={(event) => {
+              event.stopPropagation();
+              if (event.target === event.currentTarget) setSelected(null);
+            }}
           >
             <div className="modal-topbar">
               <div>
@@ -281,7 +306,16 @@ export default function Home() {
               </button>
             </div>
 
-            <div className="solution-content">
+            <div className="solution-content" key={String(promptOnly)}>
+              {selected.id < 0 && <section>
+                <h3>{selected.category} · 作答要求</h3>
+                <p>{selected.summary}</p>
+                <p>提交内容：{selected.scale}</p>
+              </section>}
+              {promptOnly ? <section className="solution-intro">
+                <h3>解题提示</h3>
+                <p>{selected.recommendation}</p>
+              </section> : <>
               <section className="solution-intro">
                 <h3>先看结论</h3>
                 <p>{selected.solution.idea}</p>
@@ -301,7 +335,7 @@ export default function Home() {
 
               <div className="solution-pair">
                 <section>
-                  <h3>复杂度</h3>
+                  <h3>{selected.category === "模拟卷" ? "复杂度核对" : "复杂度"}</h3>
                   <p>{selected.solution.complexity}</p>
                 </section>
                 <section>
@@ -312,7 +346,7 @@ export default function Home() {
                 </section>
               </div>
 
-              <section className="code-section">
+              {selected.solution.code && <section className="code-section">
                 <div className="code-heading">
                   <div>
                     <h3>C++17 实现骨架</h3>
@@ -321,13 +355,16 @@ export default function Home() {
                   <button type="button" onClick={copyCode}>{copied ? "已复制" : "复制代码"}</button>
                 </div>
                 <pre><code>{selected.solution.code}</code></pre>
-              </section>
+              </section>}
+              </>}
             </div>
 
             <div className="modal-actions">
-              <a href={ojUrl(selected.id)} target="_blank" rel="noreferrer">
-                前往 CSES 提交 ↗
-              </a>
+              {selected.id > 0 ? <a href={ojUrl(selected.id)} target="_blank" rel="noreferrer">
+                前往 CSES 提交
+              </a> : <button type="button" className="course-primary" onClick={() => setPromptOnly(!promptOnly)}>
+                {promptOnly ? "查看完整题解" : "收起题解"}
+              </button>}
               <label className={`done-control ${completed.has(selected.id) ? "is-done" : ""}`}>
                 <input
                   type="checkbox"
@@ -337,8 +374,7 @@ export default function Home() {
                 <span>{completed.has(selected.id) ? "已刷完" : "标记已刷"}</span>
               </label>
             </div>
-          </section>
-        </div>
+          </dialog>
       )}
     </main>
   );
@@ -401,7 +437,7 @@ function ProblemCard({
       </div>
       <div className="card-actions">
         <a href={ojUrl(problem.id)} target="_blank" rel="noreferrer">
-          前往 CSES <span aria-hidden="true">↗</span>
+          前往 CSES
         </a>
         <button type="button" onClick={onSolution}>查看完整题解</button>
         <label className={`done-control ${done ? "is-done" : ""}`}>

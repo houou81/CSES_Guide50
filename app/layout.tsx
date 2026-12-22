@@ -17,7 +17,7 @@ const siteUrl = (
   "https://cses-algorithm-course-roadmap.hououshuai609009.chatgpt.site"
 ).replace(/\/$/, "");
 const title = "CSES 算法课刷题路线";
-const description = "50 道精选 CSES 题目，按课程章节与优先级整理，附中文题解和本地刷题进度。";
+const description = "经典 50 题与可编辑的 12 周算法课题单，含 CSES 编程题、证明题、实验、期中自测和本地进度。";
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),

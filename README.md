@@ -1,6 +1,8 @@
 # CSES 算法课刷题路线
 
-一个按算法课程章节和优先级整理的 CSES 交互式题单，包含 50 道精选题目的中文摘要、证明路线、复杂度、易错点和 C++17 实现骨架。
+经典题库保留 50 道 CSES 精选题。打开「个性化题库」（网址末尾加 `#course`）可进入 12 周、48 学时的算法设计与分析题单，默认包含 18 道 CSES 题和 17 项原创练习，覆盖证明、推导、实验和期中自测。
+
+按教学周或章节查看任务。点击「编辑题单」可按章增删题目，也可恢复推荐题单。更改只保存在当前浏览器和站点，两个题库中相同 CSES 题目的完成状态共用，移除题目不会删除进度。
 
 ## 功能
 
@@ -23,6 +25,7 @@ pnpm run dev
 ```bash
 pnpm run build
 node --test tests/rendered-html.test.mjs
+node --experimental-strip-types --test tests/course.test.mjs
 ```
 
 ## GitHub Pages
