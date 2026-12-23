@@ -1092,6 +1092,10 @@ pre {
 }
 
 .bank-tools { margin-bottom: 24px; }
+.bank-tools select { min-width: 0; max-width: min(100%, 24rem); text-overflow: ellipsis; }
+.rename-plan { margin: 0 0 24px; padding: 14px; border-radius: 12px; background: var(--surface); }
+.rename-plan input { min-width: 0; flex: 1 1 200px; border: 1px solid var(--line-strong); border-radius: 9px; padding: 9px 12px; background: var(--surface-strong); }
+.rename-plan [role=alert] { color: var(--warning); }
 .bank-tools .delete-plan { color: var(--warning); margin-inline-start: auto; }
 .bank-tools .delete-plan:hover { border-color: var(--warning); background: color-mix(in srgb, var(--warning) 8%, transparent); }
 .builder-line { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }

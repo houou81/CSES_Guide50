@@ -101,7 +101,7 @@ export function Generator({catalog, onApply, onClose}: Props) {
         onReady={value => {setMessage("");setDraft(value);}} />}
     </> : <>
       <label>题单名称<input value={draft.title} maxLength={80} onChange={e => setDraft({...draft,title:e.target.value})} /></label>
-      <p>{draft.chapters.length} 章 · {ids.length} 题 · {draft.chapters.filter(c => !c.ids.length).length} 章待补题。保存后替换「我的题单」，原课程和刷题进度保留。</p>
+      <p>{draft.chapters.length} 章 · {ids.length} 题 · {draft.chapters.filter(c => !c.ids.length).length} 章待补题。将另存为新题单，同名时自动加序号。相同题目共用已刷记录。</p>
       {draft.chapters.map((row,i) => <div className="draft-row" key={i}>
         <div className="builder-line">
           <span>第 {i+1} 章</span>

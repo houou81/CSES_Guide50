@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { customKey, deleteCustomPlan } from "./course-storage";
+import { libraryKey, readLibrary, updateLibrary, type Library, type PlanAction } from "./course-storage";
 import { inWeek, recommended, restorePlan, units as original } from "./course";
 import { Generator } from "./generator";
 import { validatePlan, type Syllabus } from "./syllabus";
@@ -8,6 +8,7 @@ import { problems, type Problem } from "./problems";
 
 const planKey = "cses-course-plan-v1";
 const catalog = new Map([...problems, ...exercises].map(p => [p.id, p]));
+const validate = (value: unknown) => validatePlan(value, catalog);
 const labels = { S: "S 必刷", A: "A 重点", B: "B 热身" };
 const courseAdvice: Record<number, string> = {
   1694: "手算一次增广，标出新出现的反向边，再把残量网络复用到割、匹配和路径题。",
@@ -25,10 +26,11 @@ type Props = {
 
 export function CourseBank({ completed, onToggle, onOpen }: Props) {
   const [baseline, setBaseline] = useState(recommended);
-  const [custom, setCustom] = useState<Syllabus>();
-  const [active, setActive] = useState(false);
+  const [{plans,active}, setLibrary] = useState<Library>({plans:[],active:""});
+  const [rename, setRename] = useState<string | null>(null);
   const [building, setBuilding] = useState(false);
-  const current = active ? custom : undefined;
+  const current = plans.find(row => row.id === active)?.plan;
+  const duplicate = plans.some(row => row.id !== active && row.plan.title === rename?.trim());
   const units = current?.chapters ?? original;
   const plan = current ? units.map(u => u.ids) : baseline;
   const title = current?.title ?? "算法设计与分析";
@@ -40,29 +42,31 @@ export function CourseBank({ completed, onToggle, onOpen }: Props) {
   const [status, setStatus] = useState("");
   const [priority, setPriority] = useState("");
   const [query, setQuery] = useState("");
-  const [error, setError] = useState(false);
+  const [error, setError] = useState("");
 
   useEffect(() => {
     try {
       setBaseline(restorePlan(JSON.parse(localStorage.getItem(planKey) ?? "null"), catalog));
-      const raw = localStorage.getItem(customKey);
-      if (raw) {
-        const saved = JSON.parse(raw);
-        setCustom(validatePlan(saved.plan, catalog));
-        setActive(saved.active === true);
-      }
+      setLibrary(readLibrary(localStorage, validate));
     } catch {
-      setError(true);
+      setError("无法读取本地题单，请检查浏览器存储权限。");
     }
   }, []);
 
-  function selectCustom(value: Syllabus, enabled: boolean) {
-    setCustom(value);
-    setActive(enabled);
+  function apply(action: PlanAction) {
     try {
-      localStorage.setItem(customKey, JSON.stringify({plan:value, active:enabled}));
-      setError(false);
-    } catch { setError(true); }
+      setLibrary(updateLibrary(localStorage,validate,action));
+      setError("");
+      setRename(null);
+      if (action.type !== "edit" && action.type !== "rename") {
+        setEditing(false);
+        clear();
+      }
+      return true;
+    } catch {
+      setError("题单未保存。请检查浏览器存储空间和权限后重试。");
+      return false;
+    }
   }
 
   function snapshot(): Syllabus {
@@ -80,15 +84,15 @@ export function CourseBank({ completed, onToggle, onOpen }: Props) {
 
   function save(next: number[][]) {
     if (current) {
-      selectCustom({...current,chapters:units.map((u,i) => ({...u,ids:next[i]}))}, true);
+      apply({type:"edit",id:active,rows:next});
       return;
     }
     setBaseline(next);
     try {
       localStorage.setItem(planKey, JSON.stringify(next));
-      setError(false);
+      setError("");
     } catch {
-      setError(true);
+      setError("无法保存原课程，请导出 JSON 备份。");
     }
   }
 
@@ -104,31 +108,30 @@ export function CourseBank({ completed, onToggle, onOpen }: Props) {
     setQuery("");
   }, []);
 
-  const returnToOriginal = useCallback(() => {
-    setCustom(undefined);
-    setActive(false);
-    setEditing(false);
-    clear();
-  }, [clear]);
-
   useEffect(() => {
     function onStorage(event: StorageEvent) {
-      if ((event.key === customKey || event.key === null) && event.newValue === null) {
-        returnToOriginal();
+      if (event.key !== libraryKey && event.key !== null) return;
+      try {
+        const next = readLibrary(localStorage,validate);
+        // Different tabs may be working on different plans.
+        const removed = active && !next.plans.some(row => row.id === active);
+        setLibrary({plans:next.plans,active:removed ? "" : active});
+        if (removed) {
+          setEditing(false);
+          setRename(null);
+          clear();
+        }
+      } catch {
+        setError("无法同步本地题单。");
       }
     }
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
-  }, [returnToOriginal]);
+  }, [active,clear]);
 
   function removeCurrent() {
-    if (!current) return;
-    try {
-      if (!deleteCustomPlan(window, current.title)) return;
-      returnToOriginal();
-      setError(false);
-    } catch {
-      setError(true);
+    if (current && window.confirm("确定删除题单「" + current.title + "」吗？\n此操作无法撤销。其他题单和所有已刷记录都会保留。")) {
+      apply({type:"delete",id:active});
     }
   }
 
@@ -170,24 +173,38 @@ export function CourseBank({ completed, onToggle, onOpen }: Props) {
         </div>
       </div>
       <div className="builder-line bank-tools">
-        {custom && !building && <select aria-label="当前题单" value={active ? "custom" : "default"}
-          onChange={e => { clear(); setEditing(false); selectCustom(custom,e.target.value === "custom"); }}>
-          <option value="default">原课程 · 算法设计与分析</option>
-          <option value="custom">我的题单 · {custom.title}</option>
+        {!building && <select aria-label="当前题单" value={active}
+          onChange={e => apply({type:"select",id:e.target.value})}>
+          <option value="">原课程 · 算法设计与分析</option>
+          {plans.length > 0 && <optgroup label={"我的题单 · " + plans.length + " 份"}>
+            {plans.map(({id,plan}) => <option key={id} value={id}>{plan.title}</option>)}
+          </optgroup>}
         </select>}
+        {current && !building && <button type="button" aria-expanded={rename !== null}
+          onClick={() => setRename(rename === null ? current.title : null)}>重命名</button>}
         {!building && <button className="course-primary" type="button"
-          onClick={() => {setEditing(false);setBuilding(true);}}>从大纲生成 / 导入 JSON</button>}
+          onClick={() => {setEditing(false);setRename(null);setBuilding(true);}}>从大纲生成 / 导入 JSON</button>}
         <button type="button" onClick={download}>导出当前题单 JSON</button>
         {current && !building && <button type="button" className="delete-plan" onClick={removeCurrent}>
-          删除我的题单
+          删除当前题单
         </button>}
       </div>
-      {error && <p role="alert">无法读写本地题单，请导出 JSON 备份并检查浏览器存储权限。</p>}
+      {current && rename !== null && <form className="builder-line rename-plan" onSubmit={e => {
+        e.preventDefault();
+        if (rename.trim() && !duplicate) apply({type:"rename",id:active,title:rename});
+      }}>
+        <label htmlFor="plan-name">题单名称</label>
+        <input id="plan-name" autoFocus required maxLength={80} value={rename}
+          onChange={e => setRename(e.target.value)}
+          onKeyDown={e => {if (e.key === "Escape") setRename(null);}} />
+        <button type="submit" className="course-primary" disabled={!rename.trim() || duplicate}>保存名称</button>
+        <button type="button" onClick={() => setRename(null)}>取消</button>
+        {duplicate && <span role="alert">已有同名题单，请换一个名称。</span>}
+      </form>}
+      {error && <p role="alert">{error}</p>}
       {building ? <Generator catalog={catalog} onClose={() => setBuilding(false)}
         onApply={value => {
-          if (custom && !window.confirm("替换之前保存的「我的题单」？如需保留，请先导出。")) return;
-          selectCustom(value,true);
-          clear();
+          if (!apply({type:"add",plan:value})) return;
           setBuilding(false);
           window.scrollTo(0,0);
         }} /> :

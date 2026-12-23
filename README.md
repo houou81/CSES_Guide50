@@ -6,7 +6,9 @@
 
 ## 从教学大纲生成题单
 
-在「个性化题库」选择「从大纲生成 / 导入 JSON」。本地匹配、外部 AI 和浏览器直连共用同一套题号校验与预览，确认保存才会替换「我的题单」。原课程和进度独立保留。需要多份自建题单时，先切到要备份的题单并导出 JSON。
+在「个性化题库」选择「从大纲生成 / 导入 JSON」。本地匹配、外部 AI 和浏览器直连共用题号校验与预览。每次保存都会新增一份题单，同名时自动加序号，不覆盖已有内容。旧版单份题单会自动迁移。
+
+用「当前题单」下拉框切换原课程和多份自建题单。选中自建题单后，可重命名、编辑、单独导出或删除。删除前会要求确认，其他题单和已刷记录不受影响。同一浏览器、同一站点下，各题单与经典题库按题号同步勾选和取消，完成比例按各自题目计算。
 
 - 本地匹配：粘贴中英文内容，或选择 UTF-8 的 TXT、MD、TSV 文件，每行一章。也支持「章节 | 主题 | 周次 | 学时 | 教学方式」表格。图片和 PDF 请先转成文字。此模式不会向 AI 发送大纲。
 - 外部 AI：复制含大纲与题目目录的提示词交给外部 AI，再粘贴结果或导入 JSON。已有 JSON 可以跳过大纲输入。
@@ -46,7 +48,7 @@ pnpm run dev
 ```bash
 pnpm run build
 node --test tests/rendered-html.test.mjs
-node --experimental-strip-types --test tests/course.test.mjs tests/syllabus.test.mjs tests/direct.test.mjs
+node --experimental-strip-types --test tests/course.test.mjs tests/syllabus.test.mjs tests/direct.test.mjs tests/course-storage.test.mjs
 ```
 
 ## GitHub Pages
